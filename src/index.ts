@@ -1,10 +1,12 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
 
 const app = express();
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3000;
+const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 
 app.use(express.json());
 
@@ -42,6 +44,43 @@ app.post('/register', async (req: Request, res: Response): Promise<void> => {
     });
   } catch (error) {
     console.error('Errore registrazione:', error);
+    res.status(500).json({ error: 'Errore interno del server' });
+  }
+});
+
+app.post('/login', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email e password obbligatorie' });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      res.status(401).json({ error: 'Credenziali non valide' });
+      return;
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      res.status(401).json({ error: 'Credenziali non valide' });
+      return;
+    }
+
+    const token = jwt.sign(
+      { userId: user.id, email: user.email },
+      JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    res.status(200).json({
+      message: 'Login effettuato con successo',
+      token,
+    });
+  } catch (error) {
+    console.error('Errore login:', error);
     res.status(500).json({ error: 'Errore interno del server' });
   }
 });
